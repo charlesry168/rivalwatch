@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RivalWatch — Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --bg:#0a0a0f; --surface:#13131a; --border:#1e1e2e; --accent:#6c47ff; --accent-light:#8b6aff; --text:#e8e8f0; --muted:#7a7a9a; --green:#22c55e; }
+    body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; line-height:1.6; }
+
+    nav { display:flex; align-items:center; justify-content:space-between; padding:1.25rem 2rem; border-bottom:1px solid var(--border); }
+    .logo { font-weight:700; font-size:1.1rem; } .logo span { color:var(--accent-light); }
+    .nav-right { display:flex; align-items:center; gap:1rem; }
+    #userEmail { font-size:0.85rem; color:var(--muted); }
+    .btn-sm { background:transparent; border:1px solid var(--border); color:var(--muted); padding:0.4rem 0.9rem; border-radius:5px; cursor:pointer; font-size:0.82rem; }
+    .btn-sm:hover { border-color:var(--accent); color:var(--accent-light); }
+    .btn-upgrade { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn-upgrade:hover { background:var(--accent-light); }
+
+    main { max-width:900px; margin:2rem auto; padding:0 1.5rem; }
+    h2 { font-size:1.4rem; margin-bottom:1.5rem; }
+
+    .add-form { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:1.5rem; margin-bottom:2rem; }
+    .add-form h3 { font-size:1rem; margin-bottom:1rem; }
+    .form-row { display:flex; gap:0.75rem; flex-wrap:wrap; }
+    .form-row input { flex:1; min-width:180px; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:0.65rem 0.9rem; border-radius:6px; font-size:0.9rem; outline:none; }
+    .form-row input:focus { border-color:var(--accent); }
+    .btn-add { background:var(--accent); color:#fff; border:none; padding:0.65rem 1.25rem; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap; }
+    .btn-add:hover { background:var(--accent-light); }
+    #addError { font-size:0.82rem; color:#ef4444; margin-top:0.5rem; }
+
+    .monitors-list { margin-bottom:2.5rem; }
+    .monitor-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:1rem 1.25rem; margin-bottom:0.75rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+    .monitor-info { flex:1; min-width:0; }
+    .monitor-name { font-weight:600; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .monitor-url { font-size:0.78rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .btn-delete { background:transparent; border:1px solid var(--border); color:var(--muted); padding:0.3rem 0.75rem; border-radius:5px; cursor:pointer; font-size:0.78rem; }
+    .btn-delete:hover { border-color:#ef4444; color:#ef4444; }
+    .empty-state { color:var(--muted); font-size:0.9rem; padding:1rem 0; }
+
+    .changes-list {}
+    .change-card { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:8px; padding:1.1rem 1.25rem; margin-bottom:0.75rem; }
+    .change-meta { display:flex; justify-content:space-between; margin-bottom:0.4rem; }
+    .change-site { font-weight:600; font-size:0.88rem; }
+    .change-time { font-size:0.75rem; color:var(--muted); }
+    .change-summary { font-size:0.9rem; }
+
+    .plan-bar { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:1rem 1.25rem; margin-bottom:2rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+    .plan-info { font-size:0.88rem; color:var(--muted); }
+    .plan-info strong { color:var(--text); }
+
+    .loading { color:var(--muted); font-size:0.9rem; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">Rival<span>Watch</span></div>
+  <div class="nav-right">
+    <span id="userEmail"></span>
+    <button class="btn-sm btn-upgrade" id="upgradeBtn" style="display:none" onclick="upgrade()">Upgrade</button>
+    <button class="btn-sm" onclick="signOut()">Sign out</button>
+  </div>
+</nav>
+
+<main>
+  <div class="plan-bar">
+    <div class="plan-info">Plan: <strong id="planBadge">—</strong> &nbsp;·&nbsp; <span id="monitorCount">—</span> monitors used</div>
+    <button class="btn-sm btn-upgrade" id="upgradeBtnBar" style="display:none" onclick="upgrade()">Upgrade plan</button>
+  </div>
+
+  <div class="add-form">
+    <h3>Add a competitor page to watch</h3>
+    <div class="form-row">
+      <input type="text" id="monName" placeholder="Name (e.g. Competitor A pricing)">
+      <input type="url" id="monUrl" placeholder="https://competitor.com/pricing">
+      <input type="text" id="monWebhook" placeholder="Slack webhook URL (optional)">
+      <button class="btn-add" onclick="addMonitor()">Watch it</button>
+    </div>
+    <div id="addError"></div>
+  </div>
+
+  <h2>Monitors</h2>
+  <div class="monitors-list" id="monitorsList"><p class="loading">Loading…</p></div>
+
+  <h2>Recent alerts</h2>
+  <div class="changes-list" id="changesList"><p class="loading">Loading…</p></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+  const SUPABASE_URL = '__SUPABASE_URL__';
+  const SUPABASE_ANON_KEY = '__SUPABASE_ANON_KEY__';
+  const API = '';  // same origin
+
+  const { createClient } = supabase;
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let token = '';
+  let currentPlan = 'free';
+
+  const PLAN_LIMITS = { free: 3, starter: 10, pro: 50 };
+
+  async function authFetch(path, opts = {}) {
+    return fetch(path, {
+      ...opts,
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers || {}) }
+    });
+  }
+
+  async function init() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { window.location.href = '/static/index.html'; return; }
+    token = session.access_token;
+    document.getElementById('userEmail').textContent = session.user.email;
+
+    const me = await authFetch('/me').then(r => r.json());
+    currentPlan = me.plan || 'free';
+    document.getElementById('planBadge').textContent = currentPlan.charAt(0).toUpperCase() + currentPlan.slice(1);
+    if (currentPlan !== 'pro') {
+      document.getElementById('upgradeBtn').style.display = '';
+      document.getElementById('upgradeBtnBar').style.display = '';
+    }
+
+    await loadMonitors();
+    await loadChanges();
+  }
+
+  async function loadMonitors() {
+    const data = await authFetch('/monitors').then(r => r.json());
+    const limit = PLAN_LIMITS[currentPlan] || 3;
+    document.getElementById('monitorCount').textContent = `${data.length} / ${limit}`;
+
+    const el = document.getElementById('monitorsList');
+    if (!data.length) { el.innerHTML = '<p class="empty-state">No monitors yet. Add your first competitor page above.</p>'; return; }
+    el.innerHTML = data.map(m => `
+      <div class="monitor-card">
+        <div class="monitor-info">
+          <div class="monitor-name">${esc(m.name)}</div>
+          <div class="monitor-url">${esc(m.url)}</div>
+        </div>
+        <button class="btn-delete" onclick="deleteMonitor(${m.id})">Remove</button>
+      </div>
+    `).join('');
+  }
+
+  async function loadChanges() {
+    const data = await authFetch('/changes').then(r => r.json());
+    const el = document.getElementById('changesList');
+    if (!data.length) { el.innerHTML = '<p class="empty-state">No changes detected yet.</p>'; return; }
+    el.innerHTML = data.map(c => `
+      <div class="change-card">
+        <div class="change-meta">
+          <span class="change-site">${esc(c.monitors?.name || 'Monitor')} — ${esc(c.monitors?.url || '')}</span>
+          <span class="change-time">${new Date(c.detected_at).toLocaleString()}</span>
+        </div>
+        <p class="change-summary">${esc(c.ai_summary || c.diff_snippet)}</p>
+      </div>
+    `).join('');
+  }
+
+  async function addMonitor() {
+    const name = document.getElementById('monName').value.trim();
+    const url = document.getElementById('monUrl').value.trim();
+    const webhook = document.getElementById('monWebhook').value.trim();
+    const err = document.getElementById('addError');
+    err.textContent = '';
+    if (!name || !url) { err.textContent = 'Name and URL are required.'; return; }
+
+    const r = await authFetch('/monitors', {
+      method: 'POST',
+      body: JSON.stringify({ name, url, webhook_url: webhook || null })
+    });
+    if (r.ok) {
+      document.getElementById('monName').value = '';
+      document.getElementById('monUrl').value = '';
+      document.getElementById('monWebhook').value = '';
+      await loadMonitors();
+    } else {
+      const d = await r.json();
+      err.textContent = d.detail || 'Failed to add monitor.';
+    }
+  }
+
+  async function deleteMonitor(id) {
+    await authFetch(`/monitors/${id}`, { method: 'DELETE' });
+    await loadMonitors();
+  }
+
+  async function upgrade() {
+    const plan = currentPlan === 'free' ? 'starter' : 'pro';
+    const r = await authFetch('/checkout', { method: 'POST', body: JSON.stringify({ plan }) });
+    const d = await r.json();
+    if (d.checkout_url) window.location.href = d.checkout_url;
+  }
+
+  async function signOut() {
+    await sb.auth.signOut();
+    window.location.href = '/static/index.html';
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  init();
+</script>
+</body>
+</html>

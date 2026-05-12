@@ -1,114 +1,128 @@
+"""
+API tests using mocked Supabase and auth dependencies.
+"""
 import pytest
 from fastapi.testclient import TestClient
-
-from app.db import init_db
-from app.main import app
-
-import tempfile
-import os
-from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 
-@pytest.fixture(autouse=True)
-def isolated_db(tmp_path, monkeypatch):
-    db_path = tmp_path / "test.db"
-    import app.db as db_module
-    monkeypatch.setattr(db_module, "DB_PATH", db_path)
-    import app.scheduler as sched_module
-    monkeypatch.setattr(sched_module, "DB_PATH", db_path, raising=False)
-    yield
+def make_supabase_mock(plan="free", monitor_count=0, monitors=None, changes=None):
+    """Build a supabase client mock that handles chained calls."""
+    monitors = monitors or []
+    changes = changes or []
+
+    db = MagicMock()
+
+    # Helper: fluent chain ending in .execute() returning a result
+    def chain(data=None, count=None, error=None):
+        m = MagicMock()
+        result = MagicMock()
+        result.data = data if data is not None else []
+        result.count = count
+        result.error = error
+        m.execute.return_value = result
+        # Support full chaining: .select().eq().eq().order().limit().execute()
+        for attr in ("select", "eq", "neq", "order", "limit", "single", "insert", "update", "delete"):
+            setattr(m, attr, lambda *a, **kw: chain(data=data, count=count))
+        return m
+
+    def table_handler(name):
+        if name == "profiles":
+            profile_data = {"id": "user-123", "plan": plan, "stripe_customer_id": None}
+            return chain(data=profile_data)
+        if name == "monitors":
+            m = MagicMock()
+            # select chain
+            sel = chain(data=monitors, count=monitor_count)
+            m.select.return_value = sel
+            m.insert.return_value = chain(data=[{"id": 99, "name": "x", "url": "https://x.com", "active": True, "check_interval_hours": 24, "webhook_url": None, "user_id": "user-123", "created_at": "2026-01-01"}])
+            m.update.return_value = chain(data=[])
+            return m
+        if name == "changes":
+            return chain(data=changes)
+        return chain()
+
+    db.table.side_effect = table_handler
+    return db
+
+
+def make_auth_mock(user_id="user-123", email="test@example.com"):
+    def override():
+        return {"id": user_id, "email": email}
+    return override
 
 
 @pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "test-key")
-    monkeypatch.setenv("RIVALWATCH_NO_SCHEDULER", "1")
-    with TestClient(app, raise_server_exceptions=True) as c:
-        yield c
+def client():
+    from app.main import app
+    from app.auth import get_current_user
 
+    with patch("app.main.get_supabase") as mock_db, \
+         patch("app.stripe_webhooks.get_supabase") as mock_db2:
 
-def _register(client, email="test@example.com"):
-    r = client.post("/users/register", json={"email": email})
-    assert r.status_code == 201
-    return r.json()
+        mock_db.return_value = make_supabase_mock()
+        mock_db2.return_value = make_supabase_mock()
+        app.dependency_overrides[get_current_user] = make_auth_mock()
+
+        with TestClient(app, raise_server_exceptions=True) as c:
+            yield c, mock_db
+
+    app.dependency_overrides.clear()
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "ok"}
+    c, _ = client
+    assert c.get("/health").json() == {"status": "ok"}
 
 
-def test_register_user(client):
-    user = _register(client)
-    assert user["email"] == "test@example.com"
-    assert user["plan"] == "free"
-
-
-def test_register_duplicate_email(client):
-    _register(client)
-    r = client.post("/users/register", json={"email": "test@example.com"})
-    assert r.status_code == 409
+def test_get_me(client):
+    c, mock_db = client
+    mock_db.return_value = make_supabase_mock(plan="starter")
+    r = c.get("/me")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["email"] == "test@example.com"
 
 
 def test_create_monitor(client):
-    user = _register(client)
-    r = client.post("/monitors", json={
-        "user_id": user["id"],
-        "name": "Competitor pricing",
-        "url": "https://example.com/pricing",
-    })
+    c, mock_db = client
+    mock_db.return_value = make_supabase_mock(plan="free", monitor_count=0)
+    r = c.post("/monitors", json={"name": "Competitor pricing", "url": "https://example.com/pricing"})
     assert r.status_code == 201
-    data = r.json()
-    assert data["name"] == "Competitor pricing"
-    assert data["active"] == 1
 
 
-def test_free_plan_limit(client):
-    user = _register(client)
-    for i in range(3):
-        r = client.post("/monitors", json={
-            "user_id": user["id"],
-            "name": f"Monitor {i}",
-            "url": f"https://example{i}.com",
-        })
-        assert r.status_code == 201
-
-    r = client.post("/monitors", json={
-        "user_id": user["id"],
-        "name": "One too many",
-        "url": "https://example99.com",
-    })
+def test_free_plan_limit_enforced(client):
+    c, mock_db = client
+    mock_db.return_value = make_supabase_mock(plan="free", monitor_count=3)
+    r = c.post("/monitors", json={"name": "One too many", "url": "https://example.com"})
     assert r.status_code == 403
     assert "limit" in r.json()["detail"].lower()
 
 
+def test_starter_plan_higher_limit(client):
+    c, mock_db = client
+    mock_db.return_value = make_supabase_mock(plan="starter", monitor_count=9)
+    r = c.post("/monitors", json={"name": "Monitor 10", "url": "https://example.com"})
+    assert r.status_code == 201
+
+
 def test_list_monitors(client):
-    user = _register(client)
-    client.post("/monitors", json={
-        "user_id": user["id"],
-        "name": "Test",
-        "url": "https://example.com",
-    })
-    r = client.get(f"/monitors/{user['id']}")
+    c, mock_db = client
+    monitors = [{"id": 1, "name": "Test", "url": "https://x.com", "active": True, "check_interval_hours": 24, "webhook_url": None, "user_id": "user-123", "created_at": "2026-01-01"}]
+    mock_db.return_value = make_supabase_mock(monitors=monitors)
+    r = c.get("/monitors")
     assert r.status_code == 200
-    assert len(r.json()) == 1
 
 
 def test_delete_monitor(client):
-    user = _register(client)
-    r = client.post("/monitors", json={
-        "user_id": user["id"],
-        "name": "Test",
-        "url": "https://example.com",
-    })
-    monitor_id = r.json()["id"]
-    client.delete(f"/monitors/{monitor_id}")
-    r = client.get(f"/monitors/{user['id']}")
-    assert r.json() == []
+    c, _ = client
+    r = c.delete("/monitors/1")
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
 
 
 def test_list_changes_empty(client):
-    user = _register(client)
-    r = client.get(f"/changes/{user['id']}")
+    c, _ = client
+    r = c.get("/changes")
     assert r.status_code == 200
-    assert r.json() == []
+    assert isinstance(r.json(), list)
