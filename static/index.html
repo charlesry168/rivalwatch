@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RivalWatch — Know when competitors change pricing</title>
+  <meta name="description" content="Get AI-interpreted alerts when your competitors change their pricing, features, or anything else. Built for indie hackers and small SaaS teams.">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #1e1e2e;
+      --accent: #6c47ff;
+      --accent-light: #8b6aff;
+      --text: #e8e8f0;
+      --muted: #7a7a9a;
+      --green: #22c55e;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent-light); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ---- Nav ---- */
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1.25rem 2rem;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; background: var(--bg); z-index: 10;
+    }
+    .logo { font-weight: 700; font-size: 1.1rem; letter-spacing: -0.5px; color: var(--text); }
+    .logo span { color: var(--accent-light); }
+    .nav-cta {
+      background: var(--accent); color: #fff;
+      padding: 0.5rem 1.25rem; border-radius: 6px;
+      font-size: 0.9rem; font-weight: 600;
+    }
+    .nav-cta:hover { background: var(--accent-light); text-decoration: none; }
+
+    /* ---- Hero ---- */
+    .hero {
+      text-align: center;
+      padding: 5rem 1.5rem 4rem;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(108,71,255,0.15);
+      color: var(--accent-light);
+      border: 1px solid rgba(108,71,255,0.3);
+      border-radius: 100px;
+      padding: 0.3rem 1rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 1.5rem;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1.15;
+      margin-bottom: 1.25rem;
+    }
+    h1 em { color: var(--accent-light); font-style: normal; }
+    .subtitle {
+      font-size: 1.15rem;
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 2.5rem;
+    }
+
+    .signup-form {
+      display: flex; gap: 0.5rem; max-width: 420px; margin: 0 auto 1rem;
+      flex-wrap: wrap; justify-content: center;
+    }
+    .signup-form input {
+      flex: 1; min-width: 220px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); padding: 0.75rem 1rem; border-radius: 6px;
+      font-size: 0.95rem; outline: none;
+    }
+    .signup-form input:focus { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent); color: #fff;
+      padding: 0.75rem 1.5rem; border-radius: 6px;
+      font-size: 0.95rem; font-weight: 700;
+      border: none; cursor: pointer; white-space: nowrap;
+    }
+    .btn-primary:hover { background: var(--accent-light); }
+    .hero-note { color: var(--muted); font-size: 0.82rem; }
+
+    /* ---- Social proof ---- */
+    .proof {
+      display: flex; justify-content: center; gap: 2.5rem;
+      padding: 2rem 1.5rem;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .proof-item { text-align: center; }
+    .proof-item strong { display: block; font-size: 1.6rem; font-weight: 800; color: var(--text); }
+    .proof-item span { font-size: 0.82rem; color: var(--muted); }
+
+    /* ---- Alert example ---- */
+    .alert-demo {
+      max-width: 680px;
+      margin: 4rem auto;
+      padding: 0 1.5rem;
+    }
+    .alert-demo h2 { text-align: center; font-size: 1.5rem; margin-bottom: 2rem; }
+    .alert-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+    }
+    .alert-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .alert-site { font-weight: 700; font-size: 0.9rem; }
+    .alert-time { font-size: 0.78rem; color: var(--muted); }
+    .alert-summary { font-size: 0.95rem; color: var(--text); }
+    .alert-url { font-size: 0.78rem; color: var(--muted); margin-top: 0.4rem; }
+    .vs-label {
+      text-align: center;
+      margin: 2rem 0 1rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .bad-example {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      opacity: 0.6;
+    }
+    .bad-tag { color: #ef4444; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.5rem; }
+
+    /* ---- How it works ---- */
+    .how {
+      max-width: 880px;
+      margin: 0 auto 5rem;
+      padding: 0 1.5rem;
+      text-align: center;
+    }
+    .how h2 { font-size: 1.75rem; margin-bottom: 3rem; }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1.5rem;
+    }
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      text-align: left;
+    }
+    .step-num {
+      font-size: 0.75rem; font-weight: 700;
+      color: var(--accent-light);
+      letter-spacing: 1px;
+      margin-bottom: 0.75rem;
+    }
+    .step h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+    .step p { font-size: 0.88rem; color: var(--muted); }
+
+    /* ---- Pricing ---- */
+    .pricing {
+      max-width: 860px;
+      margin: 0 auto 5rem;
+      padding: 0 1.5rem;
+    }
+    .pricing h2 { text-align: center; font-size: 1.75rem; margin-bottom: 0.75rem; }
+    .pricing-sub { text-align: center; color: var(--muted); font-size: 0.9rem; margin-bottom: 3rem; }
+    .plans {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.25rem;
+    }
+    .plan {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem;
+    }
+    .plan.popular {
+      border-color: var(--accent);
+      position: relative;
+    }
+    .popular-badge {
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+      background: var(--accent); color: #fff;
+      font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.75rem;
+      border-radius: 100px; letter-spacing: 0.5px;
+    }
+    .plan-name { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 0.5rem; }
+    .plan-price { font-size: 2.25rem; font-weight: 800; margin-bottom: 0.25rem; }
+    .plan-price span { font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+    .plan-desc { font-size: 0.85rem; color: var(--muted); margin-bottom: 1.5rem; }
+    .plan ul { list-style: none; margin-bottom: 1.75rem; }
+    .plan ul li { font-size: 0.88rem; padding: 0.3rem 0; display: flex; gap: 0.5rem; align-items: flex-start; }
+    .plan ul li::before { content: "✓"; color: var(--green); flex-shrink: 0; }
+    .plan ul li.muted { color: var(--muted); }
+    .plan ul li.muted::before { content: "—"; color: var(--muted); }
+    .btn-plan {
+      display: block; width: 100%;
+      padding: 0.75rem; border-radius: 7px;
+      text-align: center; font-weight: 700; font-size: 0.9rem;
+      border: 1px solid var(--border); color: var(--text);
+      cursor: pointer; background: transparent;
+    }
+    .btn-plan:hover { border-color: var(--accent); color: var(--accent-light); text-decoration: none; }
+    .btn-plan.primary {
+      background: var(--accent); color: #fff; border-color: var(--accent);
+    }
+    .btn-plan.primary:hover { background: var(--accent-light); color: #fff; }
+
+    /* ---- Footer ---- */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 1.5rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    #signup-success { display: none; color: var(--green); font-size: 0.9rem; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">Rival<span>Watch</span></div>
+  <a class="nav-cta" href="#pricing">Start free</a>
+</nav>
+
+<section class="hero">
+  <div class="badge">AI-powered competitive intelligence</div>
+  <h1>Know when competitors <em>change pricing</em> before your customers do</h1>
+  <p class="subtitle">
+    Monitor any competitor page. Get plain-English AI summaries sent to Slack or email.
+    No screenshot diffs. No noise. Just signal.
+  </p>
+  <form class="signup-form" id="earlyForm">
+    <input type="email" id="earlyEmail" placeholder="your@email.com" required>
+    <button type="submit" class="btn-primary">Get early access</button>
+  </form>
+  <p class="hero-note">Free plan available. No credit card required.</p>
+  <p id="signup-success">You're on the list. We'll be in touch soon.</p>
+</section>
+
+<div class="proof">
+  <div class="proof-item"><strong>3 min</strong><span>setup time</span></div>
+  <div class="proof-item"><strong>24h</strong><span>check interval</span></div>
+  <div class="proof-item"><strong>AI</strong><span>plain-English summaries</span></div>
+  <div class="proof-item"><strong>Slack</strong><span>webhook integration</span></div>
+</div>
+
+<section class="alert-demo">
+  <h2>What you get instead of a raw diff</h2>
+
+  <div class="alert-card">
+    <div class="alert-meta">
+      <span class="alert-site">Competitor A — /pricing</span>
+      <span class="alert-time">2 hours ago</span>
+    </div>
+    <p class="alert-summary">
+      Competitor A removed their free tier and raised the Starter plan from $19/mo to $29/mo.
+      The "unlimited projects" feature previously on Starter is now Pro-only.
+    </p>
+    <p class="alert-url">rivalwatch.io/changes/142</p>
+  </div>
+
+  <p class="vs-label">vs. what other tools send you</p>
+
+  <div class="bad-example">
+    <p class="bad-tag">GENERIC TOOL</p>
+    <p class="alert-summary" style="color: var(--muted);">
+      Change detected on https://competitor.com/pricing — 14% of content changed.
+      [View diff]
+    </p>
+  </div>
+</section>
+
+<section class="how">
+  <h2>Up and running in three steps</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">01 / ADD</div>
+      <h3>Paste a URL</h3>
+      <p>Add any competitor page — pricing, features, job listings, release notes. We handle the scraping.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">02 / WATCH</div>
+      <h3>We check daily</h3>
+      <p>RivalWatch checks every page on your schedule. When something changes, we run it through Claude AI.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">03 / KNOW</div>
+      <h3>Get a plain-English alert</h3>
+      <p>Your Slack channel or inbox gets one message explaining exactly what changed and why it matters.</p>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing">
+  <h2>Simple pricing</h2>
+  <p class="pricing-sub">All plans include AI summaries and webhook support. Cancel anytime.</p>
+  <div class="plans">
+
+    <div class="plan">
+      <div class="plan-name">Free</div>
+      <div class="plan-price">€0 <span>/mo</span></div>
+      <p class="plan-desc">Try it out. No card needed.</p>
+      <ul>
+        <li>3 monitors</li>
+        <li>Daily checks</li>
+        <li>AI summaries</li>
+        <li>Email alerts</li>
+        <li class="muted">Slack / webhook</li>
+        <li class="muted">Priority checks</li>
+      </ul>
+      <a href="#earlyEmail" class="btn-plan">Get started free</a>
+    </div>
+
+    <div class="plan popular">
+      <div class="popular-badge">MOST POPULAR</div>
+      <div class="plan-name">Starter</div>
+      <div class="plan-price">€29 <span>/mo</span></div>
+      <p class="plan-desc">For indie hackers and solo founders.</p>
+      <ul>
+        <li>10 monitors</li>
+        <li>Daily checks</li>
+        <li>AI summaries</li>
+        <li>Email alerts</li>
+        <li>Slack / webhook</li>
+        <li class="muted">Priority checks</li>
+      </ul>
+      <a href="#signup" class="btn-plan primary" data-plan="starter">Start — €29/mo</a>
+    </div>
+
+    <div class="plan">
+      <div class="plan-name">Pro</div>
+      <div class="plan-price">€79 <span>/mo</span></div>
+      <p class="plan-desc">For small teams tracking more competitors.</p>
+      <ul>
+        <li>50 monitors</li>
+        <li>6-hour checks</li>
+        <li>AI summaries</li>
+        <li>Email alerts</li>
+        <li>Slack / webhook</li>
+        <li>Priority checks</li>
+      </ul>
+      <a href="#signup" class="btn-plan" data-plan="pro">Start — €79/mo</a>
+    </div>
+
+  </div>
+</section>
+
+<footer>
+  <p>RivalWatch &mdash; AI competitor monitoring for indie hackers and small SaaS teams.</p>
+  <p style="margin-top:0.5rem"><a href="mailto:hello@rivalwatch.io">hello@rivalwatch.io</a></p>
+</footer>
+
+<script>
+  document.getElementById("earlyForm").addEventListener("submit", function(e) {
+    e.preventDefault();
+    const email = document.getElementById("earlyEmail").value;
+    // In production: POST to /users/register or a Mailchimp/ConvertKit endpoint
+    fetch("/users/register", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({email})
+    }).then(() => {
+      document.getElementById("signup-success").style.display = "block";
+      document.querySelector(".signup-form").style.display = "none";
+    }).catch(() => {
+      document.getElementById("signup-success").style.display = "block";
+      document.querySelector(".signup-form").style.display = "none";
+    });
+  });
+</script>
+
+</body>
+</html>
